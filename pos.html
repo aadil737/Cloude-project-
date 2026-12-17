@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dining & Room Service — Grand Horizon Resort</title>
+  <link rel="preload" as="image" href="background_hotel.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23091a32'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34' fill='%23d4af37'%3E%E2%9D%96%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-brand">Grand Horizon Resort</div>
+    <div class="nav-links">
+      <a href="dashboard.html">dashboard</a>
+      <a href="register.html">Guest Check-In</a>
+      <a href="rooms.html">Rooms</a>
+      <a href="guests.html">Guests & Bills</a>
+      <a href="pos.html" class="active">Dining & Room Service</a>
+      <a href="housekeeping.html">Housekeeping</a>
+      <a href="staff.html">Staff & Shifts</a>
+      <a href="inventory.html">Supplies</a>
+      <a href="login.html" onclick="logoutSession()">Sign Out</a>
+    </div>
+  </nav>
+
+  <div class="registration-container">
+    <header class="form-header">
+      <div class="brand">
+        <h2>Restaurant, Lounge & Room Service</h2>
+        <p>Select Food & Beverages and Add Charges Directly to a Guest's Room Bill</p>
+      </div>
+      <div class="session-meta">
+        <label>Staff ID:</label>
+        <input type="text" id="dispStaffId" readonly>
+      </div>
+    </header>
+
+    <div id="posBanner" class="status-msg"></div>
+
+    <div class="pos-layout">
+      <fieldset class="form-section" style="margin-bottom:0;">
+        <legend>Dining & Lounge Menu</legend>
+        <div class="tab-pills" style="margin-top:6px;">
+          <button class="tab-pill active" onclick="filterMenu('All', this)">All Items</button>
+          <button class="tab-pill" onclick="filterMenu('Breakfast', this)">Breakfast</button>
+          <button class="tab-pill" onclick="filterMenu('Mains', this)">Main Course</button>
+          <button class="tab-pill" onclick="filterMenu('Beverages', this)">Beverages</button>
+          <button class="tab-pill" onclick="filterMenu('Desserts', this)">Desserts</button>
+        </div>
+        <div class="menu-grid" id="menuGrid"></div>
+      </fieldset>
+
+      <div class="ticket-panel">
+        <div>
+          <h3 style="color:var(--primary-navy); margin-bottom:12px;">🧾 Current Guest Order</h3>
+          <div class="form-group">
+            <label for="posRoomSelect">Add Charge to Guest Room (or Walk-In Order)</label>
+            <select id="posRoomSelect">
+              <option value="">-- Direct Walk-In Order (UPI / Cash / Card) --</option>
+            </select>
+          </div>
+          <div class="cart-items" id="cartItems">
+            <p style="text-align:center; color:var(--text-muted); margin-top:40px;">Click menu items on the left to build order.</p>
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex; justify-content:space-between; font-size:1.2rem; font-weight:800; color:var(--primary-navy); margin-bottom:14px;">
+            <span>Total Charge:</span>
+            <span id="cartTotal">₹0.00</span>
+          </div>
+          <button class="btn btn-primary" style="width:100%;" id="placeOrderBtn" onclick="submitPOSOrder()">
+            Place Order & Add to Room Bill
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    const MENU_ITEMS = [
+      { id: "M01", name: "Royal Pune Breakfast Thali", category: "Breakfast", price: 450.00 },
+      { id: "M02", name: "Masala Dosa & Filter Coffee", category: "Breakfast", price: 320.00 },
+      { id: "M03", name: "Artisan Avocado Sourdough", category: "Breakfast", price: 480.00 },
+      { id: "M04", name: "Paneer Tikka Masala & Naan", category: "Mains", price: 680.00 },
+      { id: "M05", name: "Murgh Makhani (Butter Chicken)", category: "Mains", price: 790.00 },
+      { id: "M06", name: "Hyderabadi Dum Biryani", category: "Mains", price: 720.00 },
+      { id: "M07", name: "Grilled Tandoori Pomfret", category: "Mains", price: 950.00 },
+      { id: "M08", name: "Kesar Badam Thandai", category: "Beverages", price: 280.00 },
+      { id: "M09", name: "Fresh Alphonso Mango Juice", category: "Beverages", price: 240.00 },
+      { id: "M10", name: "Masala Chai & Biscotti", category: "Beverages", price: 190.00 },
+      { id: "M11", name: "Warm Gulab Jamun & Rabri", category: "Desserts", price: 340.00 },
+      { id: "M12", name: "Dark Chocolate Fondant", category: "Desserts", price: 420.00 }
+    ];
+
+    let cart = [];
+
+    function renderMenu(list) {
+      document.getElementById("menuGrid").innerHTML = list.map(m => `
+        <div class="menu-card" onclick="addToCart('${m.id}')">
+          <div>
+            <div class="menu-cat">${m.category}</div>
+            <h4>${m.name}</h4>
+          </div>
+          <div class="menu-price">₹${m.price.toFixed(2)}</div>
+        </div>
+      `).join("");
+    }
+
+    function filterMenu(cat, btn) {
+      document.querySelectorAll(".tab-pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderMenu(cat === "All" ? MENU_ITEMS : MENU_ITEMS.filter(i => i.category === cat));
+    }
+
+    function addToCart(id) {
+      const item = MENU_ITEMS.find(m => m.id === id);
+      const existing = cart.find(c => c.id === id);
+      if (existing) existing.qty += 1;
+      else cart.push({ ...item, qty: 1 });
+      renderCart();
+    }
+
+    function updateQty(id, delta) {
+      const idx = cart.findIndex(c => c.id === id);
+      if (idx === -1) return;
+      cart[idx].qty += delta;
+      if (cart[idx].qty <= 0) cart.splice(idx, 1);
+      renderCart();
+    }
+
+    function renderCart() {
+      const box = document.getElementById("cartItems");
+      if (cart.length === 0) {
+        box.innerHTML = `<p style="text-align:center; color:var(--text-muted); margin-top:40px;">Click menu items on the left to build order.</p>`;
+        document.getElementById("cartTotal").textContent = "₹0.00";
+        return;
+      }
+      let total = 0;
+      box.innerHTML = cart.map(c => {
+        const sub = c.price * c.qty;
+        total += sub;
+        return `
+          <div class="cart-row">
+            <div style="flex:1;"><strong>${c.name}</strong><br><small style="color:var(--text-muted);">₹${c.price.toFixed(2)} ea</small></div>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <button class="qty-btn" onclick="updateQty('${c.id}', -1)">-</button>
+              <strong>${c.qty}</strong>
+              <button class="qty-btn" onclick="updateQty('${c.id}', 1)">+</button>
+            </div>
+            <div style="width:78px; text-align:right; font-weight:700;">₹${sub.toFixed(2)}</div>
+          </div>
+        `;
+      }).join("");
+      document.getElementById("cartTotal").textContent = `₹${total.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+
+    function populateActiveRooms() {
+      const guests = JSON.parse(localStorage.getItem("hotel_guests") || "[]");
+      const inHouse = guests.filter(g => g.status === "Checked-In" || g.status === "Registered");
+      const sel = document.getElementById("posRoomSelect");
+      const prev = sel.value;
+      sel.innerHTML = `<option value="">-- Direct Walk-In Order (UPI / Cash / Card) --</option>`;
+      inHouse.sort((a, b) => String(a.room).localeCompare(String(b.room))).forEach(g => {
+        const opt = document.createElement("option");
+        opt.value = g.room;
+        opt.textContent = `Room ${g.room} — ${g.name}`;
+        sel.appendChild(opt);
+      });
+      if (prev) sel.value = prev;
+    }
+
+    async function submitPOSOrder() {
+      if (cart.length === 0) return alert("Please add at least one item to the order.");
+      const btn = document.getElementById("placeOrderBtn");
+      const banner = document.getElementById("posBanner");
+      btn.disabled = true;
+      btn.textContent = "Placing Order...";
+
+      const roomNumber = document.getElementById("posRoomSelect").value;
+      const totalAmount = Number(cart.reduce((s, i) => s + i.price * i.qty, 0).toFixed(2));
+
+      try {
+        const res = await fetch(PHASE2_APIS.pos, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            roomNumber,
+            serviceType: roomNumber ? "ROOM_SERVICE" : "RESTAURANT_POS",
+            items: cart,
+            totalAmount,
+            staffId: getStaffId()
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Order failed");
+
+        banner.className = "status-msg badge-success";
+        banner.style.display = "block";
+        banner.textContent = roomNumber
+          ? `Order #${data.orderId} confirmed! ₹${totalAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })} added directly to Room ${roomNumber}'s bill.`
+          : `Walk-in Order #${data.orderId} (₹${totalAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}) recorded!`;
+
+        cart = [];
+        renderCart();
+        setTimeout(() => { banner.style.display = "none"; }, 4500);
+      } catch (err) {
+        banner.className = "status-msg badge-danger";
+        banner.style.display = "block";
+        banner.textContent = `Order Error: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Place Order & Add to Room Bill";
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", async () => {
+      renderMenu(MENU_ITEMS);
+      await fetchCustomersFromCloud();
+      populateActiveRooms();
+      startAutoSync(populateActiveRooms, 5000);
+    });
+  </script>
+</body>
+</html>

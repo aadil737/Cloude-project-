@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Housekeeping — Grand Horizon Resort</title>
+  <link rel="preload" as="image" href="background_hotel.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23091a32'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34' fill='%23d4af37'%3E%E2%9D%96%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-brand">Grand Horizon Resort</div>
+    <div class="nav-links">
+      <a href="dashboard.html">dashboard</a>
+      <a href="register.html">Guest Check-In</a>
+      <a href="rooms.html">Rooms</a>
+      <a href="guests.html">Guests & Bills</a>
+      <a href="pos.html">Dining & Room Service</a>
+      <a href="housekeeping.html" class="active">Housekeeping</a>
+      <a href="staff.html">Staff & Shifts</a>
+      <a href="inventory.html">Supplies</a>
+      <a href="login.html" onclick="logoutSession()">Sign Out</a>
+    </div>
+  </nav>
+
+  <div class="registration-container">
+    <header class="form-header">
+      <div class="brand">
+        <h2>Housekeeping & Room Cleaning Board</h2>
+        <p>Sanitize Checked-Out Rooms & Mark Ready for New Guests</p>
+      </div>
+      <div class="session-meta">
+        <label>Staff ID:</label>
+        <input type="text" id="dispStaffId" readonly>
+      </div>
+    </header>
+
+    <div id="hkBanner" class="status-msg"></div>
+
+    <div class="filter-bar">
+      <div class="tab-pills">
+        <button class="tab-pill active" onclick="setHkFilter('ALL', this)">All 15 Rooms</button>
+        <button class="tab-pill" onclick="setHkFilter('Dirty', this)">Needs Cleaning</button>
+        <button class="tab-pill" onclick="setHkFilter('Clean', this)">Ready / Clean</button>
+        <button class="tab-pill" onclick="setHkFilter('Occupied', this)">Occupied</button>
+        <button class="tab-pill" onclick="setHkFilter('Maintenance', this)">Repair</button>
+      </div>
+    </div>
+
+    <div class="room-grid" id="hkGrid"></div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    let hkFilter = "ALL";
+
+    function setHkFilter(filter, btn) {
+      hkFilter = filter;
+      document.querySelectorAll(".tab-pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderHousekeepingBoard();
+    }
+
+    function renderHousekeepingBoard() {
+      const rooms = JSON.parse(localStorage.getItem("hotel_rooms") || JSON.stringify(SEED_ROOMS));
+      const grid = document.getElementById("hkGrid");
+      grid.innerHTML = "";
+
+      const list = hkFilter === "ALL" ? rooms : rooms.filter(r => r.status === hkFilter);
+
+      if (list.length === 0) {
+        grid.innerHTML = `<p style="color:var(--text-muted); padding:20px;">No rooms in '${hkFilter}' status.</p>`;
+        return;
+      }
+
+      list.forEach(r => {
+        let badge = "badge-success";
+        if (r.status === "Occupied") badge = "badge-danger";
+        if (r.status === "Dirty") badge = "badge-warning";
+        if (r.status === "Maintenance") badge = "badge-secondary";
+
+        const card = document.createElement("div");
+        card.className = "room-card";
+        card.innerHTML = `
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <h4>Room ${r.room}</h4>
+              <span class="badge ${badge}">${r.status}</span>
+            </div>
+            <p>${r.type}</p>
+            <p style="margin-top:8px; font-size:0.8rem;"><strong>Note:</strong> ${r.guest}</p>
+          </div>
+          <div style="margin-top:14px; display:flex; gap:6px; flex-wrap:wrap;">
+            ${r.status !== "Occupied" ? `
+              <button class="btn-xs btn-xs-primary" onclick="updateRoomHK('${r.room}', 'CLEAN')">✓ Mark Clean</button>
+              <button class="btn-xs btn-xs-secondary" onclick="updateRoomHK('${r.room}', 'DIRTY')">Needs Cleaning</button>
+              <button class="btn-xs btn-xs-danger" onclick="reportIssue('${r.room}')">Repair</button>
+            ` : `
+              <span style="font-size:0.76rem; color:var(--text-muted);">Guest Staying (Daily Refresh Only)</span>
+            `}
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    async function updateRoomHK(roomNumber, status, customNote = "") {
+      const banner = document.getElementById("hkBanner");
+      const note = customNote || (status === "CLEAN" ? `Cleaned by ${getStaffId()}` : "Flagged for cleaning");
+      try {
+        await syncHousekeepingCloud(roomNumber, status, note);
+        await fetchCustomersFromCloud();
+        renderHousekeepingBoard();
+
+        banner.className = "status-msg badge-success";
+        banner.style.display = "block";
+        banner.textContent = `Room ${roomNumber} updated to ${status} and synced to Front Desk!`;
+        setTimeout(() => { banner.style.display = "none"; }, 3000);
+      } catch (err) {
+        alert("Sync failed: " + err.message);
+      }
+    }
+
+    function reportIssue(roomNumber) {
+      const issue = prompt(`Describe repair needed in Room ${roomNumber}:`, "Plumbing / AC inspection needed");
+      if (!issue) return;
+      updateRoomHK(roomNumber, "MAINTENANCE", issue);
+    }
+
+    document.addEventListener("DOMContentLoaded", async () => {
+      await fetchCustomersFromCloud();
+      renderHousekeepingBoard();
+      startAutoSync(renderHousekeepingBoard, 5000);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Guests & Bills — Grand Horizon Resort</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23091a32'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34' fill='%23d4af37'%3E%E2%9D%96%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-brand">Grand Horizon Resort</div>
+    <div class="nav-links">
+      <a href="dashboard.html">dashboard</a>
+      <a href="register.html">Guest Check-In</a>
+      <a href="rooms.html">Rooms</a>
+      <a href="guests.html" class="active">Guests & Bills</a>
+      <a href="pos.html">Dining & Room Service</a>
+      <a href="housekeeping.html">Housekeeping</a>
+      <a href="staff.html">Staff & Shifts</a>
+      <a href="inventory.html">Supplies</a>
+      <a href="login.html" onclick="logoutSession()">Sign Out</a>
+    </div>
+  </nav>
+
+  <main class="registration-container">
+    <div class="form-header">
+      <div class="brand">
+        <h2>Guest Bills & Check-Out Management</h2>
+        <p>Current Hotel Guests, Itemized GST Stay Receipts & Express Check-Out</p>
+      </div>
+      <div class="session-meta">
+        <label for="dispStaffId">Staff ID:</label>
+        <input type="text" id="dispStaffId" readonly />
+      </div>
+    </div>
+
+    <div id="guest-status-msg" class="status-msg"></div>
+
+    <div class="filter-bar">
+      <div class="tab-pills">
+        <button class="tab-pill active" id="tab-all" onclick="setGuestFilter('ALL')">All Guests (0)</button>
+        <button class="tab-pill" id="tab-active" onclick="setGuestFilter('ACTIVE')">Currently Staying (0)</button>
+        <button class="tab-pill" id="tab-departed" onclick="setGuestFilter('DEPARTED')">Checked Out (0)</button>
+      </div>
+      <input
+        type="text"
+        id="guest-search"
+        class="search-input"
+        placeholder="Search by guest name, room #, or email..."
+        oninput="renderGuestsTable()"
+      />
+    </div>
+
+    <div class="table-container-card">
+      <table class="data-table" style="margin-top:0; border:none;">
+        <thead>
+          <tr>
+            <th>Guest Name & Email</th>
+            <th>Room</th>
+            <th>Stay Dates</th>
+            <th>Phone & ID Proof</th>
+            <th>Stay Status</th>
+            <th style="text-align:right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="guests-tbody">
+          <tr>
+            <td colspan="6" style="text-align:center; padding:28px; color:#64748b;">
+              Loading guest records...
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <div class="modal-backdrop" id="folio-modal">
+    <div class="modal-box invoice-modal-box">
+      <div class="modal-header" style="border-bottom:none; padding-bottom:6px; margin-bottom:8px;">
+        <h3 id="folio-modal-title">Guest Stay Bill & GST Receipt</h3>
+        <button class="modal-close" onclick="closeFolioModal()">&times;</button>
+      </div>
+      <div id="folio-modal-body">
+        <p style="color:#64748b; text-align:center; padding:24px;">Preparing itemized guest bill...</p>
+      </div>
+      <div class="form-actions" style="margin-top:16px;">
+        <button class="btn btn-secondary" onclick="closeFolioModal()">Close</button>
+        <button class="btn btn-primary" onclick="window.print()">Print Guest Receipt</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="move-modal">
+    <div class="modal-box" style="max-width:420px;">
+      <div class="modal-header">
+        <h3>Change Guest Room</h3>
+        <button class="modal-close" onclick="closeMoveModal()">&times;</button>
+      </div>
+      <p id="move-guest-label" style="font-size:0.88rem; color:#475569; margin-bottom:14px;"></p>
+      <div class="form-group">
+        <label for="new-room-select">Select Clean Available Room</label>
+        <select id="new-room-select"></select>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-secondary" onclick="closeMoveModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="confirmRoomMove()">Confirm Room Change</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    let currentFilter = 'ALL';
+    let movingGuestEmail = '';
+
+    function formatINR(val) {
+      return Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function getSafeCustomers() {
+      const raw = JSON.parse(localStorage.getItem('hotel_guests') || '[]');
+      return raw.map(g => ({
+        ...g,
+        fullName: g.fullName || g.name || 'Guest',
+        roomNumber: g.roomNumber || g.room || ''
+      }));
+    }
+
+    function showStatus(msg, isError = false) {
+      const box = document.getElementById('guest-status-msg');
+      box.textContent = msg;
+      box.style.display = 'block';
+      box.style.background = isError ? '#fff1f2' : '#f0fdfa';
+      box.style.color = isError ? '#be123c' : '#0f766e';
+      box.style.border = isError ? '1px solid #fecdd3' : '1px solid #99f6e4';
+      setTimeout(() => { box.style.display = 'none'; }, 4500);
+    }
+
+    function setGuestFilter(filter) {
+      currentFilter = filter;
+      document.querySelectorAll('.tab-pill').forEach(btn => btn.classList.remove('active'));
+      if (filter === 'ALL') document.getElementById('tab-all').classList.add('active');
+      if (filter === 'ACTIVE') document.getElementById('tab-active').classList.add('active');
+      if (filter === 'DEPARTED') document.getElementById('tab-departed').classList.add('active');
+      renderGuestsTable();
+    }
+
+    function renderGuestsTable() {
+      const allGuests = getSafeCustomers();
+      const query = (document.getElementById('guest-search').value || '').toLowerCase().trim();
+
+      const activeGuests = allGuests.filter(g => g.status !== 'CHECKED_OUT' && g.status !== 'CHECKED-OUT' && g.status !== 'Checked-Out');
+      const departedGuests = allGuests.filter(g => g.status === 'CHECKED_OUT' || g.status === 'CHECKED-OUT' || g.status === 'Checked-Out');
+
+      document.getElementById('tab-all').textContent = `All Guests (${allGuests.length})`;
+      document.getElementById('tab-active').textContent = `Currently Staying (${activeGuests.length})`;
+      document.getElementById('tab-departed').textContent = `Checked Out (${departedGuests.length})`;
+
+      let filtered = currentFilter === 'ACTIVE' ? activeGuests : currentFilter === 'DEPARTED' ? departedGuests : allGuests;
+      if (query) {
+        filtered = filtered.filter(g =>
+          (g.fullName || '').toLowerCase().includes(query) ||
+          (g.email || '').toLowerCase().includes(query) ||
+          String(g.roomNumber || '').includes(query)
+        );
+      }
+
+      const tbody = document.getElementById('guests-tbody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:28px; color:#64748b;">No guest records match your search.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(g => {
+        const isDeparted = g.status === 'CHECKED_OUT' || g.status === 'CHECKED-OUT' || g.status === 'Checked-Out';
+        const statusBadge = isDeparted
+          ? `<span class="badge badge-secondary">CHECKED OUT</span>`
+          : `<span class="badge badge-success">STAYING</span>`;
+
+        const safeName = (g.fullName || g.email || 'Guest').replace(/'/g, "\\'");
+
+        const actionButtons = isDeparted
+          ? `
+            <button class="btn-xs btn-xs-secondary" onclick="openFolioModal('${g.roomNumber}', '${safeName}', '${g.email}')">View Bill</button>
+            <span style="font-size:0.78rem; color:#64748b; padding:5px 6px;">Paid</span>
+          `
+          : `
+            <button class="btn-xs btn-xs-secondary" onclick="openFolioModal('${g.roomNumber}', '${safeName}', '${g.email}')">View Bill</button>
+            <button class="btn-xs btn-xs-primary" onclick="openMoveModal('${g.email}', '${safeName}', '${g.roomNumber}')">Change Room</button>
+            <button class="btn-xs btn-xs-danger" onclick="checkoutGuest('${g.email}', '${g.roomNumber}')">Check Out</button>
+          `;
+
+        return `
+          <tr>
+            <td>
+              <div style="font-weight:700; color:#0f172a;">${g.fullName}</div>
+              <div style="font-size:0.78rem; color:#64748b;">${g.email}</div>
+            </td>
+            <td>
+              <span style="background:#e0f2fe; color:#0369a1; font-weight:800; font-size:0.75rem; padding:4px 10px; border-radius:6px;">
+                ROOM ${g.roomNumber || 'N/A'}
+              </span>
+            </td>
+            <td>
+              <div style="font-size:0.82rem;">Check-In: <strong>${g.checkIn || '—'}</strong></div>
+              <div style="font-size:0.82rem; color:#64748b;">Check-Out: ${g.checkOut || '—'}</div>
+            </td>
+            <td>
+              <div style="font-size:0.82rem; font-weight:600;">${g.phone || '—'}</div>
+              <div style="font-size:0.76rem; color:#64748b;">${g.idType || 'ID'}: ${g.idNumber || '—'}</div>
+            </td>
+            <td>${statusBadge}</td>
+            <td style="text-align:right;">
+              <div class="action-btn-group" style="justify-content:flex-end;">
+                ${actionButtons}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function calculateStayNights(checkInStr, checkOutStr) {
+      if (!checkInStr || !checkOutStr) return 1;
+      const diff = Math.round((new Date(checkOutStr) - new Date(checkInStr)) / (1000 * 60 * 60 * 24));
+      return diff > 0 ? diff : 1;
+    }
+
+    function formatUnixDate(ts) {
+      if (!ts) return 'During Stay';
+      return new Date(Number(ts) * 1000).toLocaleString('en-IN', { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    }
+
+    async function openFolioModal(roomNumber, guestName, guestEmail) {
+      const modal = document.getElementById('folio-modal');
+      const title = document.getElementById('folio-modal-title');
+      const body = document.getElementById('folio-modal-body');
+
+      title.textContent = `Guest Stay Bill & GST Receipt — Room ${roomNumber}`;
+      body.innerHTML = `<p style="color:#64748b; text-align:center; padding:32px;">Loading itemized bill for Room ${roomNumber}...</p>`;
+      modal.style.display = 'flex';
+
+      const allGuests = getSafeCustomers();
+      const guestRec = allGuests.find(g => String(g.email) === String(guestEmail))
+        || allGuests.find(g => String(g.roomNumber) === String(roomNumber))
+        || {};
+
+      const roomMeta = (typeof SEED_ROOMS !== 'undefined' && SEED_ROOMS.find(r => String(r.room) === String(roomNumber)))
+        || { type: 'Luxury Suite', rate: 6500 };
+
+      const nights = calculateStayNights(guestRec.checkIn, guestRec.checkOut);
+      const staffCode = typeof getStaffId === 'function' ? getStaffId() : 'REC-409';
+      const generatedDate = new Date().toLocaleString('en-IN', {
+        year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit'
+      });
+
+      try {
+        const res = await fetch(`${PHASE2_APIS.folio}?roomNumber=${encodeURIComponent(roomNumber)}`);
+        if (!res.ok) throw new Error('No active bill');
+        const f = await res.json();
+
+        const billNumber = String(f.folioId || '').replace(/^FOLIO-/i, 'BILL-');
+        const roomTariffTotal = Number(f.roomTariff || roomMeta.rate || 6500);
+        const nightlyRate = nights > 0 ? (roomTariffTotal / nights) : roomTariffTotal;
+        const posTotal = Number(f.posTotal || 0);
+        const subtotal = Number(f.subtotal || (roomTariffTotal + posTotal));
+        const totalTax = Number(f.tax || (subtotal * 0.12));
+        const halfTax = totalTax / 2;
+        const grandTotal = Number(f.grandTotal || (subtotal + totalTax));
+        const depositPaid = Number(f.depositPaid || 0);
+        const netBalance = Number(f.balanceDue ?? (grandTotal - depositPaid));
+
+        const posRowsHtml = (f.charges && f.charges.length > 0)
+          ? f.charges.map(c => {
+              const orderTime = formatUnixDate(c.timestamp);
+              const cleanOrderNo = String(c.chargeId || 'ORD').replace(/^KOT-/i, 'ORD-');
+              const itemLines = (c.items && c.items.length > 0)
+                ? c.items.map(it => {
+                    const qty = Number(it.qty || 1);
+                    const unitPrice = Number(it.price || 0);
+                    return `
+                      <tr class="receipt-sub-item">
+                        <td>• ${it.name}</td>
+                        <td class="center">${it.category || 'Dining'}</td>
+                        <td class="center">${qty}</td>
+                        <td class="num">₹${formatINR(unitPrice)}</td>
+                        <td class="num">₹${formatINR(qty * unitPrice)}</td>
+                      </tr>
+                    `;
+                  }).join('')
+                : `
+                  <tr class="receipt-sub-item">
+                    <td colspan="4">${c.description || 'In-Room Dining & Restaurant Order'}</td>
+                    <td class="num">₹${formatINR(c.amount)}</td>
+                  </tr>
+                `;
+
+              return `
+                <tr class="receipt-kot-header">
+                  <td colspan="4">
+                    Dining & Room Service Order #${cleanOrderNo}
+                    <span style="font-weight:500; font-size:0.74rem; color:#64748b; margin-left:8px;">• Ordered ${orderTime}</span>
+                  </td>
+                  <td class="num">₹${formatINR(c.amount)}</td>
+                </tr>
+                ${itemLines}
+              `;
+            }).join('')
+          : `<tr><td colspan="5" style="text-align:center; color:#64748b; font-style:italic; padding:12px;">No dining or room service orders added to this bill.</td></tr>`;
+
+        const isRefund = netBalance < 0;
+        const balanceLabel = isRefund ? 'REFUNDABLE CREDIT DUE' : 'BALANCE TO PAY';
+        const balanceDisplay = isRefund ? `-₹${formatINR(Math.abs(netBalance))} (Credit)` : `₹${formatINR(netBalance)}`;
+
+        body.innerHTML = `
+          <div class="receipt-paper">
+            <div class="receipt-watermark">GRAND HORIZON</div>
+            <div class="receipt-banner">
+              <div class="receipt-brand-left">
+                <div class="receipt-crest">❖</div>
+                <div>
+                  <div class="receipt-hotel-name">GRAND HORIZON RESORT & SUITES</div>
+                  <div class="receipt-hotel-sub">
+                    Koregaon Park Annexe, Pune, Maharashtra 411001 • +91 20 6720 8900 • billing@grandhorizon.in<br/>
+                    <strong>GSTIN:</strong> 27AAACG8942H1Z5 &nbsp;•&nbsp; <strong>Official Indian Hotel & Dining GST Receipt</strong>
+                  </div>
+                </div>
+              </div>
+              <div class="receipt-invoice-tag">
+                <div class="receipt-doc-title">Guest GST Receipt</div>
+                <div class="receipt-folio-num">${billNumber}</div>
+                <div class="receipt-status-pill">● ACTIVE STAY BILL</div>
+              </div>
+            </div>
+
+            <div class="receipt-body-pad">
+              <div class="receipt-cards-grid">
+                <div class="receipt-info-card">
+                  <div class="receipt-card-label">Guest Details</div>
+                  <div class="receipt-kv"><span>Guest Name:</span><strong>${guestRec.fullName || guestName}</strong></div>
+                  <div class="receipt-kv"><span>Email:</span><strong>${guestRec.email || guestEmail || '—'}</strong></div>
+                  <div class="receipt-kv"><span>Phone:</span><strong>${guestRec.phone || '—'}</strong></div>
+                  <div class="receipt-kv"><span>ID Proof:</span><strong>${guestRec.idType || 'ID'} • ${guestRec.idNumber || 'Verified'}</strong></div>
+                </div>
+
+                <div class="receipt-info-card">
+                  <div class="receipt-card-label">Room & Stay Dates</div>
+                  <div class="receipt-kv"><span>Room No:</span><strong>Room ${roomNumber}</strong></div>
+                  <div class="receipt-kv"><span>Room Type:</span><strong>${roomMeta.type}</strong></div>
+                  <div class="receipt-kv"><span>Check-In:</span><strong>${guestRec.checkIn || '—'} (2:00 PM)</strong></div>
+                  <div class="receipt-kv"><span>Check-Out:</span><strong>${guestRec.checkOut || '—'} (11:00 AM)</strong></div>
+                </div>
+
+                <div class="receipt-info-card">
+                  <div class="receipt-card-label">Receipt Summary</div>
+                  <div class="receipt-kv"><span>Total Stay:</span><strong>${nights} Night(s)</strong></div>
+                  <div class="receipt-kv"><span>Receipt Date:</span><strong>${generatedDate}</strong></div>
+                  <div class="receipt-kv"><span>Currency:</span><strong>INR (₹)</strong></div>
+                  <div class="receipt-kv"><span>Billed By:</span><strong>${staffCode}</strong></div>
+                </div>
+              </div>
+
+              <table class="receipt-table">
+                <thead>
+                  <tr>
+                    <th style="width:44%;">Item / Service Description</th>
+                    <th class="center" style="width:14%;">Service</th>
+                    <th class="center" style="width:12%;">Qty / Nights</th>
+                    <th class="num" style="width:15%;">Rate (₹)</th>
+                    <th class="num" style="width:15%;">Total (₹)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <strong>Room Stay Charges — ${roomMeta.type}</strong><br/>
+                      <span style="font-size:0.74rem; color:#64748b;">Room #${roomNumber} • Luxury Hospitality Tariff</span>
+                    </td>
+                    <td class="center">Room Stay</td>
+                    <td class="center">${nights} Night(s)</td>
+                    <td class="num">₹${formatINR(nightlyRate)}</td>
+                    <td class="num"><strong>₹${formatINR(roomTariffTotal)}</strong></td>
+                  </tr>
+                  ${posRowsHtml}
+                </tbody>
+              </table>
+
+              <div class="receipt-bottom-split">
+                <div class="receipt-notes-panel">
+                  <div class="receipt-terms-box">
+                    <strong>Billing Notes & GST Declaration:</strong><br/>
+                    • All dining and room service food/beverage orders are itemized above with CGST & SGST.<br/>
+                    • Any advance deposit paid above the final bill amount will be refunded via UPI / Cash / Card at check-out.<br/>
+                    • Thank you for staying at Grand Horizon Resort & Suites, Pune.
+                  </div>
+                  <div class="receipt-auth-row">
+                    <div class="receipt-stamp">✓ VERIFIED GST BILL</div>
+                    <div class="receipt-signature">
+                      <div class="receipt-signature-line"></div>
+                      <strong>Authorized Front Desk Cashier</strong><br/>
+                      Staff ID: ${staffCode} • Official Resort Receipt
+                    </div>
+                  </div>
+                </div>
+
+                <div class="receipt-totals">
+                  <div class="receipt-totals-row"><span>Room Stay Subtotal:</span><span>₹${formatINR(roomTariffTotal)}</span></div>
+                  <div class="receipt-totals-row"><span>Dining & Room Service Subtotal:</span><span>₹${formatINR(posTotal)}</span></div>
+                  <div class="receipt-totals-row" style="font-weight:700;"><span>Total Taxable Value:</span><span>₹${formatINR(subtotal)}</span></div>
+                  <div class="receipt-totals-row"><span>CGST (6.0%):</span><span>₹${formatINR(halfTax)}</span></div>
+                  <div class="receipt-totals-row"><span>SGST (6.0%):</span><span>₹${formatINR(halfTax)}</span></div>
+                  <div class="receipt-totals-row grand"><span>TOTAL BILL (INCL. GST):</span><span>₹${formatINR(grandTotal)}</span></div>
+                  <div class="receipt-totals-row" style="color:#0d7a6f; font-weight:700;"><span>Less: Advance Deposit Paid:</span><span>-₹${formatINR(depositPaid)}</span></div>
+                  <div class="receipt-totals-row net-due"><span>${balanceLabel}:</span><span>${balanceDisplay}</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      } catch (err) {
+        const tariff = Number(roomMeta.rate || 6500) * nights;
+        const tax = tariff * 0.12;
+        body.innerHTML = `
+          <div class="receipt-paper">
+            <div class="receipt-banner">
+              <div class="receipt-brand-left"><div class="receipt-crest">❖</div><div><div class="receipt-hotel-name">GRAND HORIZON RESORT & SUITES</div><div class="receipt-hotel-sub">Paid Guest Receipt • Room ${roomNumber}</div></div></div>
+              <div class="receipt-invoice-tag"><div class="receipt-doc-title">Final Receipt</div><div class="receipt-status-pill settled">● PAID & SETTLED</div></div>
+            </div>
+            <div class="receipt-body-pad">
+              <div class="receipt-totals" style="max-width:400px;">
+                <div class="receipt-totals-row"><span>Room Stay Charges (${nights} Night):</span><span>₹${formatINR(tariff)}</span></div>
+                <div class="receipt-totals-row"><span>GST (12%):</span><span>₹${formatINR(tax)}</span></div>
+                <div class="receipt-totals-row grand"><span>Total Paid Amount:</span><span>₹${formatINR(tariff + tax)}</span></div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function closeFolioModal() { document.getElementById('folio-modal').style.display = 'none'; }
+
+    async function checkoutGuest(email, roomNumber) {
+      if (!confirm(`Confirm Check-Out for Room ${roomNumber}? This will close the guest bill and mark Room ${roomNumber} for cleaning.`)) return;
+      try {
+        const res = await fetch(PHASE2_APIS.register, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, roomNumber, status: 'CHECKED_OUT', actualCheckOut: new Date().toISOString().split('T')[0] })
+        });
+        if (!res.ok) throw new Error('Check-out failed');
+        showStatus(`Guest checked out of Room ${roomNumber}. Housekeeping notified for cleaning.`);
+        await fetchCustomersFromCloud();
+        renderGuestsTable();
+      } catch (e) { showStatus(e.message, true); }
+    }
+
+    function openMoveModal(email, guestName, currentRoom) {
+      movingGuestEmail = email;
+      document.getElementById('move-guest-label').textContent = `Moving ${guestName} from Room ${currentRoom}:`;
+      const rooms = JSON.parse(localStorage.getItem("hotel_rooms") || JSON.stringify(SEED_ROOMS));
+      const cleanRooms = rooms.filter(r => r.status === "Clean");
+      document.getElementById('new-room-select').innerHTML = cleanRooms
+        .map(r => `<option value="${r.room}">Room ${r.room} — ${r.type} (₹${Number(r.rate || 6500).toLocaleString('en-IN')}/night)</option>`).join('');
+      document.getElementById('move-modal').style.display = 'flex';
+    }
+
+    function closeMoveModal() { document.getElementById('move-modal').style.display = 'none'; }
+
+    async function confirmRoomMove() {
+      const newRoom = document.getElementById('new-room-select').value;
+      if (!movingGuestEmail || !newRoom) return;
+      try {
+        const res = await fetch(PHASE2_APIS.register, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: movingGuestEmail, roomNumber: newRoom })
+        });
+        if (!res.ok) throw new Error('Room change failed');
+        closeMoveModal();
+        showStatus(`Guest moved to Room ${newRoom}.`);
+        await fetchCustomersFromCloud();
+        renderGuestsTable();
+      } catch (e) { showStatus(e.message, true); }
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      await fetchCustomersFromCloud();
+      renderGuestsTable();
+      startAutoSync(() => {
+        if (document.getElementById('folio-modal').style.display !== 'flex') {
+          renderGuestsTable();
+        }
+      }, 5000);
+    });
+  </script>
+</body>
+</html>

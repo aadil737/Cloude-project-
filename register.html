@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Guest Check-In — Grand Horizon Resort</title>
+  <link rel="preload" as="image" href="background_hotel.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23091a32'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34' fill='%23d4af37'%3E%E2%9D%96%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-brand">Grand Horizon Resort</div>
+    <div class="nav-links">
+      <a href="dashboard.html">dashboard</a>
+      <a href="register.html" class="active">Guest Check-In</a>
+      <a href="rooms.html">Rooms</a>
+      <a href="guests.html">Guests & Bills</a>
+      <a href="pos.html">Dining & Room Service</a>
+      <a href="housekeeping.html">Housekeeping</a>
+      <a href="staff.html">Staff & Shifts</a>
+      <a href="inventory.html">Supplies</a>
+      <a href="login.html" onclick="logoutSession()">Sign Out</a>
+    </div>
+  </nav>
+
+  <div class="registration-container">
+    <header class="form-header">
+      <div class="brand">
+        <h2>Grand Horizon Resort, Pune</h2>
+        <p>Front Desk Operations &bull; New Guest Check-In & Stay Bill Setup</p>
+      </div>
+      <div class="session-meta">
+        <label>Staff ID:</label>
+        <input type="text" id="dispStaffId" readonly>
+      </div>
+    </header>
+
+    <div id="statusAlert" class="status-msg" style="display:none;"></div>
+
+    <form id="guestRegistrationForm">
+      <fieldset class="form-section">
+        <legend>Guest Information</legend>
+        <div class="grid-layout">
+          <div class="form-group span-1">
+            <label for="title">Title *</label>
+            <select id="title" name="title" required>
+              <option value="Mr">Mr.</option>
+              <option value="Ms">Ms.</option>
+              <option value="Mrs">Mrs.</option>
+              <option value="Dr">Dr.</option>
+            </select>
+          </div>
+
+          <div class="form-group span-2">
+            <label for="firstName">First Name *</label>
+            <input type="text" id="firstName" name="firstName" required autocomplete="off">
+          </div>
+
+          <div class="form-group span-3">
+            <label for="lastName">Last Name *</label>
+            <input type="text" id="lastName" name="lastName" required autocomplete="off">
+          </div>
+
+          <div class="form-group span-3">
+            <label for="phone">Phone / Mobile *</label>
+            <input type="tel" id="phone" name="phone" placeholder="+91 98765 43210" required>
+          </div>
+
+          <div class="form-group span-3">
+            <label for="email">Email Address *</label>
+            <input type="email" id="email" name="email" placeholder="guest@example.com" required>
+          </div>
+
+          <div class="form-group span-4">
+            <label for="streetAddress">Home Address *</label>
+            <input type="text" id="streetAddress" name="streetAddress" placeholder="Flat, Street, City, State" required>
+          </div>
+
+          <div class="form-group span-2">
+            <label for="nationality">Nationality *</label>
+            <input type="text" id="nationality" name="nationality" value="Indian" required>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset class="form-section">
+        <legend>ID Proof Verification</legend>
+        <div class="grid-layout">
+          <div class="form-group span-2">
+            <label for="idType">ID Proof Type *</label>
+            <select id="idType" name="idType" required>
+              <option value="NationalID">National ID / Voter ID</option>
+              <option value="Passport">Passport</option>
+              <option value="DrivingLicense">Driving License</option>
+              <option value="PAN">PAN Card</option>
+            </select>
+          </div>
+
+          <div class="form-group span-2">
+            <label for="idNumber">ID Number *</label>
+            <input type="text" id="idNumber" name="idNumber" placeholder="e.g. MH12-2026001234" required>
+          </div>
+
+          <div class="form-group span-2">
+            <label for="docScan">ID Photo (Optional)</label>
+            <input type="file" id="docScan" name="docScan" accept="image/*">
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset class="form-section">
+        <legend>Room & Stay Dates</legend>
+        <div class="grid-layout">
+          <div class="form-group span-2">
+            <label for="checkIn">Check-In Date *</label>
+            <input type="date" id="checkIn" name="checkIn" required>
+          </div>
+
+          <div class="form-group span-2">
+            <label for="checkOut">Check-Out Date *</label>
+            <input type="date" id="checkOut" name="checkOut" required>
+          </div>
+
+          <div class="form-group span-2">
+            <label for="roomType">Room Type *</label>
+            <select id="roomType" name="roomType" required onchange="filterAvailableRooms()">
+              <option value="Standard Twin">Standard Twin (₹4,500/night)</option>
+              <option value="Deluxe King">Deluxe King (₹6,500/night)</option>
+              <option value="Executive Suite">Executive Suite (₹11,500/night)</option>
+              <option value="Executive Family Suite">Executive Family Suite (₹13,500/night)</option>
+              <option value="Grand Horizon Suite">Grand Horizon Suite (₹16,500/night)</option>
+              <option value="Royal Horizon Penthouse">Royal Horizon Penthouse (₹24,000/night)</option>
+              <option value="Presidential Suite">Presidential Suite (₹32,000/night)</option>
+            </select>
+          </div>
+
+          <div class="form-group span-2">
+            <label for="roomNumber">Clean Available Room *</label>
+            <select id="roomNumber" name="roomNumber" required></select>
+          </div>
+
+          <div class="form-group span-2">
+            <label for="guestCount">Number of Guests</label>
+            <input type="number" id="guestCount" name="guestCount" min="1" max="6" value="2">
+          </div>
+
+          <div class="form-group span-2">
+            <label for="vehiclePlate">Vehicle Plate Number</label>
+            <input type="text" id="vehiclePlate" name="vehiclePlate" placeholder="e.g. MH-12-AB-1234">
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset class="form-section">
+        <legend>Payment & Deposit</legend>
+        <div class="grid-layout">
+          <div class="form-group span-2">
+            <label for="paymentMethod">Payment Method *</label>
+            <select id="paymentMethod" name="paymentMethod" required>
+              <option value="UPI">UPI (GPay / PhonePe / Paytm)</option>
+              <option value="Credit Card">Credit / Debit Card</option>
+              <option value="Cash">Cash Advance (INR)</option>
+              <option value="Corporate Billing">Company Account</option>
+            </select>
+          </div>
+
+          <div class="form-group span-2">
+            <label for="depositAmount">Advance Deposit Paid (₹)</label>
+            <input type="number" id="depositAmount" name="depositAmount" step="0.01" placeholder="2500.00">
+          </div>
+
+          <div class="form-group span-2">
+            <label for="billingRef">Booking Reference ID</label>
+            <input type="text" id="billingRef" name="billingRef" placeholder="e.g. BK-98213">
+          </div>
+
+          <div class="form-group span-6">
+            <label for="specialRequests">Special Stay Notes</label>
+            <textarea id="specialRequests" name="specialRequests" rows="2" placeholder="Late checkout, extra pillows, Jain meal preference..."></textarea>
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="form-actions">
+        <button type="reset" class="btn btn-secondary">Clear Fields</button>
+        <button type="submit" id="submitBtn" class="btn btn-primary">Complete Check-In</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    document.getElementById("checkIn").value = new Date().toISOString().split("T")[0];
+    const outDate = new Date();
+    outDate.setDate(outDate.getDate() + 2);
+    document.getElementById("checkOut").value = outDate.toISOString().split("T")[0];
+
+    function filterAvailableRooms() {
+      const selectedType = document.getElementById("roomType").value;
+      const rooms = JSON.parse(localStorage.getItem("hotel_rooms") || JSON.stringify(SEED_ROOMS));
+      const roomSelect = document.getElementById("roomNumber");
+      roomSelect.innerHTML = "";
+
+      const cleanRooms = rooms.filter(r => r.status === "Clean" && r.type === selectedType);
+      if (cleanRooms.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "No clean rooms in this type!";
+        roomSelect.appendChild(opt);
+      } else {
+        cleanRooms.forEach(r => {
+          const opt = document.createElement("option");
+          opt.value = r.room;
+          opt.textContent = `Room ${r.room} (Available)`;
+          roomSelect.appendChild(opt);
+        });
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", async () => {
+      await fetchCustomersFromCloud();
+      filterAvailableRooms();
+    });
+
+    function compressImageToBase64(file) {
+      return new Promise((resolve) => {
+        if (!file) return resolve("");
+        const reader = new FileReader();
+        reader.readAsDataURL(file);
+        reader.onload = (e) => {
+          const img = new Image();
+          img.src = e.target.result;
+          img.onload = () => {
+            const canvas = document.createElement("canvas");
+            let w = img.width;
+            let h = img.height;
+            const MAX_DIM = 600;
+            if (w > MAX_DIM || h > MAX_DIM) {
+              if (w > h) {
+                h = Math.round((h * MAX_DIM) / w);
+                w = MAX_DIM;
+              } else {
+                w = Math.round((w * MAX_DIM) / h);
+                h = MAX_DIM;
+              }
+            }
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL("image/jpeg", 0.6));
+          };
+          img.onerror = () => resolve("");
+        };
+        reader.onerror = () => resolve("");
+      });
+    }
+
+    const form = document.getElementById("guestRegistrationForm");
+    const submitBtn = document.getElementById("submitBtn");
+    const statusAlert = document.getElementById("statusAlert");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      statusAlert.style.display = "none";
+
+      const assignedRoom = document.getElementById("roomNumber").value;
+      if (!assignedRoom) {
+        alert("Please select a clean room to assign.");
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.innerText = "Saving & Opening Bill...";
+
+      const fileInput = document.getElementById("docScan");
+      const base64Image = fileInput && fileInput.files[0]
+        ? await compressImageToBase64(fileInput.files[0])
+        : "";
+
+      const selectedRoomObj = SEED_ROOMS.find(r => r.room === assignedRoom);
+      const roomTariff = selectedRoomObj ? selectedRoomObj.rate : 6500;
+
+      const payload = {
+        email: document.getElementById("email").value.trim().toLowerCase(),
+        title: document.getElementById("title").value,
+        firstName: document.getElementById("firstName").value.trim(),
+        lastName: document.getElementById("lastName").value.trim(),
+        fullName: `${document.getElementById("firstName").value.trim()} ${document.getElementById("lastName").value.trim()}`,
+        phone: document.getElementById("phone").value.trim(),
+        streetAddress: document.getElementById("streetAddress").value.trim(),
+        nationality: document.getElementById("nationality").value.trim(),
+        idType: document.getElementById("idType").value,
+        idNumber: document.getElementById("idNumber").value.trim(),
+        idScanImage: base64Image,
+        checkIn: document.getElementById("checkIn").value,
+        checkOut: document.getElementById("checkOut").value,
+        roomType: document.getElementById("roomType").value,
+        roomNumber: assignedRoom,
+        roomTariff: roomTariff,
+        guestCount: document.getElementById("guestCount").value || "1",
+        vehiclePlate: document.getElementById("vehiclePlate").value.trim(),
+        paymentMethod: document.getElementById("paymentMethod").value,
+        depositAmount: document.getElementById("depositAmount").value || "0.00",
+        billingRef: document.getElementById("billingRef").value.trim() || `BK-${Math.floor(1000 + Math.random() * 9000)}`,
+        specialRequests: document.getElementById("specialRequests").value.trim(),
+        staffId: getStaffId()
+      };
+
+      try {
+        const response = await fetch(PHASE2_APIS.register, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) {
+          const errRes = await response.json().catch(() => ({}));
+          throw new Error(errRes.error || `Server returned HTTP ${response.status}`);
+        }
+
+        await fetchCustomersFromCloud();
+
+        statusAlert.className = "status-msg badge-success";
+        statusAlert.style.display = "block";
+        statusAlert.innerText = `Check-In confirmed for ${payload.fullName} in Room ${payload.roomNumber}! Stay bill opened.`;
+
+        setTimeout(() => {
+          window.location.href = "dashboard.html";
+        }, 1200);
+
+      } catch (error) {
+        statusAlert.className = "status-msg badge-danger";
+        statusAlert.style.display = "block";
+        statusAlert.innerText = `Failed to save check-in: ${error.message}`;
+        submitBtn.disabled = false;
+        submitBtn.innerText = "Complete Check-In";
+      }
+    });
+  </script>
+</body>
+</html>

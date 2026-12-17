@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rooms — Grand Horizon Resort</title>
+  <link rel="preload" as="image" href="background_hotel.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23091a32'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34' fill='%23d4af37'%3E%E2%9D%96%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-brand">Grand Horizon Resort</div>
+    <div class="nav-links">
+      <a href="dashboard.html">dashboard</a>
+      <a href="register.html">Guest Check-In</a>
+      <a href="rooms.html" class="active">Rooms</a>
+      <a href="guests.html">Guests & Bills</a>
+      <a href="pos.html">Dining & Room Service</a>
+      <a href="housekeeping.html">Housekeeping</a>
+      <a href="staff.html">Staff & Shifts</a>
+      <a href="inventory.html">Supplies</a>
+      <a href="login.html" onclick="logoutSession()">Sign Out</a>
+    </div>
+  </nav>
+
+  <div class="registration-container">
+    <header class="form-header">
+      <div class="brand">
+        <h2>Live Room Availability Board (20 Rooms / 4 Floors)</h2>
+        <p>Real-Time Occupancy, 4-Star Tariffs & Cleaning Status</p>
+      </div>
+      <div class="session-meta">
+        <label>Staff ID:</label>
+        <input type="text" id="dispStaffId" readonly>
+      </div>
+    </header>
+
+    <div class="filter-bar">
+      <div class="tab-pills">
+        <button class="tab-pill active" onclick="filterFloor('ALL', this)">All 20 Rooms</button>
+        <button class="tab-pill" onclick="filterFloor('1', this)">Floor 1 (101-105)</button>
+        <button class="tab-pill" onclick="filterFloor('2', this)">Floor 2 (201-205)</button>
+        <button class="tab-pill" onclick="filterFloor('3', this)">Floor 3 (301-305)</button>
+        <button class="tab-pill" onclick="filterFloor('4', this)">Floor 4 (401-405)</button>
+      </div>
+      <div style="display: flex; gap: 8px;">
+        <button class="btn btn-secondary" style="padding: 7px 14px; font-size: 0.8rem;" onclick="markAllDirtyClean()">Clean All Dirty</button>
+        <a href="register.html" class="btn btn-primary" style="padding: 7px 14px; font-size: 0.8rem;">+ Check In</a>
+      </div>
+    </div>
+
+    <div class="room-grid" id="roomGrid"></div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    let currentFloor = "ALL";
+
+    function filterFloor(floor, btn) {
+      currentFloor = floor;
+      document.querySelectorAll(".tab-pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderRooms();
+    }
+
+    function renderRooms() {
+      const rooms = JSON.parse(localStorage.getItem("hotel_rooms") || JSON.stringify(SEED_ROOMS));
+      const grid = document.getElementById("roomGrid");
+      grid.innerHTML = "";
+
+      const list = currentFloor === "ALL" ? rooms : rooms.filter(r => String(r.room).startsWith(currentFloor));
+
+      if (list.length === 0) {
+        grid.innerHTML = `<p style="color:var(--text-muted); padding:20px;">No rooms found for this floor.</p>`;
+        return;
+      }
+
+      list.forEach(r => {
+        let badgeClass = "badge-success";
+        if (r.status === "Occupied") badgeClass = "badge-danger";
+        if (r.status === "Dirty") badgeClass = "badge-warning";
+        if (r.status === "Maintenance") badgeClass = "badge-secondary";
+
+        const card = document.createElement("div");
+        card.className = "room-card";
+        card.innerHTML = `
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <h4>Room ${r.room}</h4>
+              <span style="font-size:0.78rem; font-weight:700; color:#64748b;">₹${Number(r.rate || 6500).toLocaleString("en-IN")}/night</span>
+            </div>
+            <p>${r.type}</p>
+          </div>
+          <div style="margin-top: 12px;">
+            <p style="margin-bottom: 8px; font-size: 0.8rem;"><strong>Details:</strong> ${r.guest}</p>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 4px;">
+              <span class="badge ${badgeClass}">${r.status}</span>
+              ${r.status === "Dirty" ? `<button class="btn-xs btn-xs-primary" onclick="setRoomClean('${r.room}')">Mark Clean</button>` : ""}
+              ${r.status === "Clean" ? `<button class="btn-xs btn-xs-secondary" onclick="flagMaintenance('${r.room}')">Repair</button>` : ""}
+              ${r.status === "Maintenance" ? `<button class="btn-xs btn-xs-primary" onclick="setRoomClean('${r.room}')">Restore</button>` : ""}
+            </div>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    async function setRoomClean(roomNumber) {
+      try {
+        await syncHousekeepingCloud(roomNumber, "CLEAN", "Sanitized & Inspected");
+        await fetchCustomersFromCloud();
+      } catch (e) {}
+      renderRooms();
+    }
+
+    async function flagMaintenance(roomNumber) {
+      const reason = prompt(`Enter repair note for Room ${roomNumber}:`, "Routine Maintenance");
+      if (!reason) return;
+      try {
+        await syncHousekeepingCloud(roomNumber, "MAINTENANCE", reason);
+        await fetchCustomersFromCloud();
+      } catch (e) {
+        alert("Failed to update status: " + e.message);
+      }
+      renderRooms();
+    }
+
+    async function markAllDirtyClean() {
+      const rooms = JSON.parse(localStorage.getItem("hotel_rooms") || JSON.stringify(SEED_ROOMS));
+      const dirtyList = rooms.filter(r => r.status === "Dirty");
+
+      for (const r of dirtyList) {
+        await syncHousekeepingCloud(r.room, "CLEAN", "Batch Cleaned").catch(() => {});
+      }
+
+      await fetchCustomersFromCloud();
+      renderRooms();
+    }
+
+    async function initRooms() {
+      await fetchCustomersFromCloud();
+      renderRooms();
+      startAutoSync(renderRooms, 5000);
+    }
+
+    document.addEventListener("DOMContentLoaded", initRooms);
+  </script>
+</body>
+</html>

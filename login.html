@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Staff Sign In — Grand Horizon Resort</title>
+  <link rel="preload" as="image" href="background_hotel.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23091a32'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34' fill='%23d4af37'%3E%E2%9D%96%3C/text%3E%3C/svg%3E">
+</head>
+<body class="split-login-body">
+
+  <div class="split-login-card">
+    <div class="split-login-visual">
+      <div class="moon"></div>
+      <div class="stars">
+        <span class="star s1"></span>
+        <span class="star s2"></span>
+        <span class="star s3"></span>
+        <span class="star s4"></span>
+      </div>
+      
+      <div class="scenery">
+        <div class="villa-wrap villa-main">
+          <div class="villa-roof"></div>
+          <div class="villa-body">
+            <span class="window"></span>
+            <span class="window"></span>
+            <span class="window"></span>
+            <span class="window"></span>
+          </div>
+          <div class="stilt-beams">
+            <div class="pole p1"></div>
+            <div class="pole p2"></div>
+            <div class="pole p3"></div>
+            <div class="pole p4"></div>
+            <div class="brace b1"></div>
+            <div class="brace b2"></div>
+          </div>
+        </div>
+
+        <div class="villa-wrap villa-sub">
+          <div class="villa-roof"></div>
+          <div class="villa-body">
+            <span class="window"></span>
+            <span class="window"></span>
+            <span class="window"></span>
+          </div>
+          <div class="stilt-beams">
+            <div class="pole p1"></div>
+            <div class="pole p2"></div>
+            <div class="pole p3"></div>
+          </div>
+        </div>
+
+        <div class="mountain m-back"></div>
+        <div class="mountain m-mid"></div>
+        <div class="mountain m-front"></div>
+        <div class="water-horizon"></div>
+      </div>
+    </div>
+
+    <div class="split-login-form">
+      <div class="form-intro">
+        <h2>NAMASTE!</h2>
+        <p>Grand Horizon Resort, Pune — Front Desk Portal. Sign in with your Staff ID & PIN.</p>
+      </div>
+
+      <div id="loginError" style="display:none; background:#fff1f2; color:#e11d48; border:1px solid #fecdd3; padding:10px 14px; border-radius:10px; font-size:0.84rem; font-weight:600; margin-bottom:14px;"></div>
+
+      <form id="loginForm">
+        <div class="input-icon-group">
+          <span class="icon">👤</span>
+          <input type="text" id="staffId" placeholder="Staff ID (e.g. EMP-101 or REC-409)" value="REC-409" required>
+        </div>
+
+        <div class="input-icon-group">
+          <span class="icon">🔒</span>
+          <input type="password" id="staffPassword" placeholder="4-Digit PIN (e.g. 1234)" value="1234" required>
+        </div>
+
+        <div class="input-icon-group">
+          <span class="icon">🕒</span>
+          <select id="shift" required>
+            <option value="Morning">Morning Shift (7:00 AM - 3:30 PM)</option>
+            <option value="Evening">Evening Shift (3:00 PM - 11:30 PM)</option>
+            <option value="Night">Night Shift (11:00 PM - 7:30 AM)</option>
+          </select>
+        </div>
+
+        <div class="form-options">
+          <label class="remember-label">
+            <input type="checkbox" id="rememberMe" checked>
+            <span>Auto Clock-In Shift</span>
+          </label>
+          <a href="#" class="forgot-link" onclick="alert('Contact the Resort Manager (Admin) to reset your 4-digit PIN.')">Forgot PIN?</a>
+        </div>
+
+        <button type="submit" id="loginBtn" class="btn-gradient-next">
+          SIGN IN <span>&rarr;</span>
+        </button>
+
+        <div class="form-footer">
+          <a href="register.html" class="create-link">Quick guest check-in &rarr;</a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("loginBtn");
+      const errBox = document.getElementById("loginError");
+      errBox.style.display = "none";
+
+      const staffId = document.getElementById("staffId").value.trim().toUpperCase();
+      const pin = document.getElementById("staffPassword").value.trim();
+      const autoPunch = document.getElementById("rememberMe").checked;
+
+      if (staffId === "REC-409" && pin === "1234") { // Change PIN verification here if needed
+  localStorage.setItem("staff_session", "REC-409");
+  localStorage.setItem("staff_role", "Admin");
+  localStorage.setItem("staff_name", "Front Desk Admin");
+  window.location.href = "dashboard.html";
+  return;
+}
+
+      btn.disabled = true;
+      btn.innerHTML = "VERIFYING...";
+
+      try {
+        const res = await fetch(PHASE2_APIS.employees, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "LOGIN", employeeId: staffId, pin })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error || "Invalid Staff ID or PIN");
+        }
+
+        const emp = data.employee;
+        localStorage.setItem("staff_session", emp.employeeId);
+        localStorage.setItem("staff_role", emp.role || "FrontDesk");
+        localStorage.setItem("staff_name", emp.fullName || emp.employeeId);
+
+        if (autoPunch) {
+          await fetch(PHASE2_APIS.employees, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ employeeId: emp.employeeId, action: "PUNCH_IN" })
+          }).catch(() => {});
+        }
+
+        if (emp.role === "Housekeeping") {
+          window.location.href = "housekeeping.html";
+        } else if (emp.role === "POS") {
+          window.location.href = "pos.html";
+        } else {
+          window.location.href = "dashboard.html";
+        }
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.style.display = "block";
+        btn.disabled = false;
+        btn.innerHTML = "SIGN IN <span>&rarr;</span>";
+      }
+    });
+  </script>
+</body>
+</html>

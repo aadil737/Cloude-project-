@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Overview — Grand Horizon Resort</title>
+  <link rel="preload" as="image" href="background_hotel.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23091a32'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34' fill='%23d4af37'%3E%E2%9D%96%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-brand">Grand Horizon Resort</div>
+    <div class="nav-links">
+      <a href="dashboard.html" class="active">dashboard</a>
+      <a href="register.html">Guest Check-In</a>
+      <a href="rooms.html">Rooms</a>
+      <a href="guests.html">Guests & Bills</a>
+      <a href="pos.html">Dining & Room Service</a>
+      <a href="housekeeping.html">Housekeeping</a>
+      <a href="staff.html">Staff & Shifts</a>
+      <a href="inventory.html">Supplies</a>
+      <a href="login.html" onclick="logoutSession()">Sign Out</a>
+    </div>
+  </nav>
+
+  <div class="registration-container">
+    <header class="form-header">
+      <div class="brand">
+        <h2>Resort Operations Overview (4-Star Luxury)</h2>
+        <p>20 Luxury Rooms across 4 Floors (5 Rooms / Floor), Live Occupancy & Revenue</p>
+      </div>
+      <div class="session-meta">
+        <label>Staff ID:</label>
+        <input type="text" id="dispStaffId" readonly>
+      </div>
+    </header>
+
+    <div class="metrics-row">
+      <div class="metric-card">
+        <span>CURRENTLY STAYING</span>
+        <h3 id="statInHouse">0</h3>
+      </div>
+      <div class="metric-card">
+        <span>ROOMS OCCUPIED</span>
+        <h3 id="statOccupied">0 / 20</h3>
+      </div>
+      <div class="metric-card">
+        <span>READY / CLEAN ROOMS</span>
+        <h3 id="statClean">20</h3>
+      </div>
+      <div class="metric-card">
+        <span>NEEDS CLEANING / REPAIR</span>
+        <h3 id="statDirty">0</h3>
+      </div>
+    </div>
+
+    <div class="metrics-row">
+      <div class="metric-card">
+        <span>DINING & ROOM SERVICE</span>
+        <h3 id="statPosSales">₹0.00</h3>
+      </div>
+      <div class="metric-card">
+        <span>STAFF ON SHIFT</span>
+        <h3 id="statStaffDuty">0</h3>
+      </div>
+      <div class="metric-card">
+        <span>LOW SUPPLY ALERTS</span>
+        <h3 id="statLowStock">0</h3>
+      </div>
+    </div>
+
+    <fieldset class="form-section">
+      <legend>Quick Front Desk Actions</legend>
+      <div style="display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap;">
+        <a href="register.html" class="btn btn-primary">+ New Guest Check-In</a>
+        <a href="pos.html" class="btn btn-secondary">🍽️ Dining & Room Service</a>
+        <a href="housekeeping.html" class="btn btn-secondary">🧹 Housekeeping Board</a>
+        <a href="staff.html" class="btn btn-secondary">👥 Staff & Shifts</a>
+        <a href="inventory.html" class="btn btn-secondary">📦 Supplies & Stock</a>
+      </div>
+    </fieldset>
+
+    <fieldset class="form-section" style="margin-top: 24px;">
+      <legend>Currently Staying Guests</legend>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Guest Name</th>
+            <th>Room</th>
+            <th>Check-In</th>
+            <th>Check-Out</th>
+            <th>Stay Status</th>
+          </tr>
+        </thead>
+        <tbody id="dashboardGuestBody">
+          <tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 20px;">Loading current guest records...</td></tr>
+        </tbody>
+      </table>
+    </fieldset>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    async function syncERPBackOfficeKPIs() {
+      try {
+        const [posRes, empRes, invRes] = await Promise.all([
+          fetch(PHASE2_APIS.pos).catch(() => null),
+          fetch(PHASE2_APIS.employees).catch(() => null),
+          fetch(PHASE2_APIS.inventory).catch(() => null)
+        ]);
+
+        if (posRes && posRes.ok) {
+          const orders = await posRes.json();
+          const totalPos = (Array.isArray(orders) ? orders : []).reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+          document.getElementById("statPosSales").innerText = `₹${totalPos.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        }
+
+        if (empRes && empRes.ok) {
+          const staff = await empRes.json();
+          const onDuty = (Array.isArray(staff) ? staff : []).filter(s => s.currentDuty === "ON_DUTY").length;
+          document.getElementById("statStaffDuty").innerText = `${onDuty} / ${Array.isArray(staff) ? staff.length : 0}`;
+        }
+
+        if (invRes && invRes.ok) {
+          const items = await invRes.json();
+          const lowCount = (Array.isArray(items) ? items : []).filter(i => Number(i.quantity || 0) <= Number(i.minThreshold || 10)).length;
+          document.getElementById("statLowStock").innerText = lowCount;
+        }
+      } catch (e) {
+        console.warn("KPI sync skipped:", e);
+      }
+    }
+
+    function updateDashboardUI() {
+      const guests = JSON.parse(localStorage.getItem("hotel_guests") || "[]");
+      const rooms = JSON.parse(localStorage.getItem("hotel_rooms") || JSON.stringify(SEED_ROOMS));
+
+      const inHouse = guests.filter(g => g.status === "Checked-In" || g.status === "Registered");
+
+      document.getElementById("statInHouse").innerText = inHouse.length;
+      document.getElementById("statOccupied").innerText = `${rooms.filter(r => r.status === 'Occupied').length} / ${rooms.length || 20}`;
+      document.getElementById("statClean").innerText = rooms.filter(r => r.status === 'Clean').length;
+      document.getElementById("statDirty").innerText = rooms.filter(r => r.status === 'Dirty' || r.status === 'Maintenance').length;
+
+      const tbody = document.getElementById("dashboardGuestBody");
+      tbody.innerHTML = "";
+
+      if (inHouse.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 20px;">No guests checked in yet. Complete a check-in to see them here!</td></tr>`;
+      } else {
+        inHouse.forEach(g => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><strong>${g.name}</strong><br><span style="font-size:0.78rem; color:var(--text-muted);">${g.email}</span></td>
+            <td><span class="badge" style="background:#e0f2fe; color:#0369a1; font-weight:700;">Room ${g.room}</span></td>
+            <td>${g.checkIn || "-"}</td>
+            <td>${g.checkOut || "-"}</td>
+            <td><span class="badge badge-success">Staying</span></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+    }
+
+    async function initDashboard() {
+      await fetchCustomersFromCloud();
+      updateDashboardUI();
+      syncERPBackOfficeKPIs();
+      startAutoSync(() => {
+        updateDashboardUI();
+        syncERPBackOfficeKPIs();
+      }, 5000);
+    }
+
+    document.addEventListener("DOMContentLoaded", initDashboard);
+  </script>
+</body>
+</html>

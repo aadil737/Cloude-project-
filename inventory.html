@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Supplies & Stock Control — Grand Horizon Resort</title>
+  <link rel="preload" as="image" href="background_hotel.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23091a32'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34' fill='%23d4af37'%3E%E2%9D%96%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-brand">Grand Horizon Resort</div>
+    <div class="nav-links">
+      <a href="dashboard.html">dashboard</a>
+      <a href="register.html">Guest Check-In</a>
+      <a href="rooms.html">Rooms</a>
+      <a href="guests.html">Guests & Bills</a>
+      <a href="pos.html">Dining & Room Service</a>
+      <a href="housekeeping.html">Housekeeping</a>
+      <a href="staff.html">Staff & Shifts</a>
+      <a href="inventory.html" class="active">Supplies</a>
+      <a href="login.html" onclick="logoutSession()">Sign Out</a>
+    </div>
+  </nav>
+
+  <div class="registration-container">
+    <header class="form-header">
+      <div class="brand">
+        <h2>Hotel Supplies & Stock Control</h2>
+        <p>Housekeeping Linens, Guest Amenities, Minibar & Dining Supplies</p>
+      </div>
+      <div class="session-meta">
+        <label>Staff ID:</label>
+        <input type="text" id="dispStaffId" readonly>
+      </div>
+    </header>
+
+    <div id="invBanner" class="status-msg"></div>
+
+    <div class="metrics-row">
+      <div class="metric-card">
+        <span>TOTAL SUPPLY ITEMS:</span>
+        <h3 id="kpiTotalItems">0</h3>
+      </div>
+      <div class="metric-card">
+        <div class="kpi-alert-dot" id="kpiLowDot" style="display:none;"></div>
+        <span>LOW STOCK ALERTS:</span>
+        <h3 id="kpiLowStock">0</h3>
+      </div>
+      <div class="metric-card">
+        <span>OUT OF STOCK:</span>
+        <h3 id="kpiOutOfStock">0</h3>
+      </div>
+      <div class="metric-card">
+        <span>TOTAL STOCK VALUE:</span>
+        <h3 id="kpiStockValue">₹0</h3>
+      </div>
+    </div>
+
+    <fieldset class="form-section">
+      <legend>Register New Supply Item</legend>
+      <form id="addInventoryForm">
+        <div class="grid-layout">
+          <div class="form-group span-6">
+            <label for="itemName">Item Name *</label>
+            <input type="text" id="itemName" placeholder="e.g. Egyptian Cotton Bath Towels" required>
+          </div>
+          <div class="form-group span-2">
+            <label for="itemCategory">Department</label>
+            <select id="itemCategory">
+              <option value="Housekeeping">Housekeeping</option>
+              <option value="Dining & Kitchen">Dining & Kitchen</option>
+              <option value="Amenities">Amenities</option>
+              <option value="Maintenance">Maintenance</option>
+            </select>
+          </div>
+          <div class="form-group span-2">
+            <label for="itemQty">Initial Stock *</label>
+            <input type="number" id="itemQty" placeholder="50" min="0" required>
+          </div>
+          <div class="form-group span-1">
+            <label for="itemThreshold">Alert At *</label>
+            <input type="number" id="itemThreshold" value="15" min="1" required>
+          </div>
+          <div class="form-group span-1">
+            <label for="itemUnit">Unit</label>
+            <input type="text" id="itemUnit" value="pcs" placeholder="pcs / kg">
+          </div>
+          <div class="form-group span-2">
+            <label for="itemCost">Unit Cost (₹)</label>
+            <input type="number" id="itemCost" step="0.01" min="0" placeholder="450.00">
+          </div>
+          <div class="form-group span-2">
+            <label for="itemSupplier">Supplier</label>
+            <input type="text" id="itemSupplier" placeholder="e.g. Pune Hospitality Linens">
+          </div>
+          <div class="form-group span-2" style="justify-content:flex-end;">
+            <button type="submit" id="addInvBtn" class="btn btn-primary" style="width:100%;">+ Add Stock Item</button>
+          </div>
+        </div>
+      </form>
+    </fieldset>
+
+    <fieldset class="form-section">
+      <legend>Live Warehouse & Housekeeping Stock Ledger</legend>
+
+      <div class="ledger-toolbar">
+        <input type="text" id="supplySearch" class="search-input" placeholder="Search by item ID, name, or supplier..." oninput="renderInventoryTable()">
+
+        <div class="ledger-tools-right">
+          <label class="toggle-switch-label">
+            <span>Low Stock Only</span>
+            <input type="checkbox" id="lowStockToggle" onchange="renderInventoryTable()">
+          </label>
+          <button type="button" class="btn btn-secondary" style="padding:7px 14px; font-size:0.8rem;" onclick="exportSuppliesCSV()">Export CSV</button>
+          <button type="button" class="btn btn-secondary" style="padding:7px 14px; font-size:0.8rem;" onclick="openAuditModal()">+ Audit Log</button>
+        </div>
+      </div>
+
+      <div class="tab-pills" style="margin-bottom:12px;">
+        <button type="button" class="tab-pill active" onclick="setDeptFilter('ALL', this)">All</button>
+        <button type="button" class="tab-pill" onclick="setDeptFilter('Housekeeping', this)">Housekeeping</button>
+        <button type="button" class="tab-pill" onclick="setDeptFilter('Dining & Kitchen', this)">Dining & Kitchen</button>
+        <button type="button" class="tab-pill" onclick="setDeptFilter('Amenities', this)">Amenities</button>
+        <button type="button" class="tab-pill" onclick="setDeptFilter('Maintenance', this)">Maintenance</button>
+      </div>
+
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Item ID</th>
+            <th>Item Name</th>
+            <th>Department</th>
+            <th>Unit Cost</th>
+            <th>In Stock</th>
+            <th>Alert Level</th>
+            <th>Stock Status</th>
+            <th style="text-align:right;">Quick Adjust & Actions</th>
+          </tr>
+        </thead>
+        <tbody id="inventoryBody">
+          <tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:20px;">Loading supplies...</td></tr>
+        </tbody>
+      </table>
+    </fieldset>
+  </div>
+
+  <div class="modal-backdrop" id="editSupplyModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="editModalTitle">Adjust / Edit Supply Item</h3>
+        <button class="modal-close" onclick="closeEditModal()">&times;</button>
+      </div>
+      <form id="editSupplyForm">
+        <input type="hidden" id="editItemId">
+        <div class="form-group" style="margin-bottom:12px;">
+          <label for="editItemName">Item Name</label>
+          <input type="text" id="editItemName" required>
+        </div>
+        <div class="grid-layout">
+          <div class="form-group span-3">
+            <label for="editItemCat">Department</label>
+            <select id="editItemCat">
+              <option value="Housekeeping">Housekeeping</option>
+              <option value="Dining & Kitchen">Dining & Kitchen</option>
+              <option value="Amenities">Amenities</option>
+              <option value="Maintenance">Maintenance</option>
+            </select>
+          </div>
+          <div class="form-group span-3">
+            <label for="editItemQty">Current Stock Quantity</label>
+            <input type="number" id="editItemQty" min="0" required>
+          </div>
+          <div class="form-group span-3">
+            <label for="editItemMin">Alert Level</label>
+            <input type="number" id="editItemMin" min="1" required>
+          </div>
+          <div class="form-group span-3">
+            <label for="editItemCost">Unit Cost (₹)</label>
+            <input type="number" id="editItemCost" step="0.01" min="0">
+          </div>
+          <div class="form-group span-3">
+            <label for="editItemUnit">Unit</label>
+            <input type="text" id="editItemUnit">
+          </div>
+          <div class="form-group span-3">
+            <label for="editItemSupplier">Supplier</label>
+            <input type="text" id="editItemSupplier">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="auditModal">
+    <div class="modal-box" style="max-width:600px;">
+      <div class="modal-header">
+        <h3>Stock Movement & Reorder Audit Log</h3>
+        <button class="modal-close" onclick="closeAuditModal()">&times;</button>
+      </div>
+      <div id="auditLogBody" style="max-height:340px; overflow-y:auto;"></div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeAuditModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    let allSupplies = [];
+    let deptFilter = "ALL";
+
+    function logSupplyAudit(actionText) {
+      const logs = JSON.parse(localStorage.getItem("supply_audit_logs") || "[]");
+      logs.unshift({ time: new Date().toLocaleString("en-IN"), staff: getStaffId(), action: actionText });
+      localStorage.setItem("supply_audit_logs", JSON.stringify(logs.slice(0, 50)));
+    }
+
+    function setDeptFilter(dept, btn) {
+      deptFilter = dept;
+      document.querySelectorAll(".tab-pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderInventoryTable();
+    }
+
+    function updateInventoryKPIs() {
+      let lowCount = 0;
+      let outCount = 0;
+      let totalVal = 0;
+
+      allSupplies.forEach(item => {
+        const qty = Number(item.quantity || 0);
+        const min = Number(item.minThreshold || 10);
+        const cost = Number(item.unitCost || 0);
+        totalVal += qty * cost;
+        if (qty === 0) outCount++;
+        else if (qty <= min) lowCount++;
+      });
+
+      document.getElementById("kpiTotalItems").textContent = allSupplies.length;
+      document.getElementById("kpiLowStock").textContent = lowCount + outCount;
+      document.getElementById("kpiOutOfStock").textContent = outCount;
+      document.getElementById("kpiStockValue").textContent = `₹${totalVal.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+      document.getElementById("kpiLowDot").style.display = (lowCount + outCount) > 0 ? "block" : "none";
+    }
+
+    function renderInventoryTable() {
+      const tbody = document.getElementById("inventoryBody");
+      const query = (document.getElementById("supplySearch").value || "").toLowerCase().trim();
+      const onlyLow = document.getElementById("lowStockToggle").checked;
+
+      const filtered = allSupplies.filter(item => {
+        const dept = item.category || "Housekeeping";
+        const qty = Number(item.quantity || 0);
+        const min = Number(item.minThreshold || 10);
+        if (deptFilter !== "ALL" && dept !== deptFilter) return false;
+        if (onlyLow && qty > min) return false;
+        if (query && !`${item.itemId} ${item.itemName} ${item.supplier || ""} ${dept}`.toLowerCase().includes(query)) return false;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:20px;">No supply items match this filter.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(item => {
+        const qty = Number(item.quantity || 0);
+        const min = Number(item.minThreshold || 10);
+        const cost = Number(item.unitCost || 0);
+        const unit = item.unit || "pcs";
+        const safeName = (item.itemName || "").replace(/'/g, "\\'");
+
+        let badgeClass = "badge-success";
+        let badgeText = "OPTIMAL";
+        if (qty === 0) { badgeClass = "badge-danger"; badgeText = "OUT OF STOCK"; }
+        else if (qty <= min) { badgeClass = "badge-warning"; badgeText = "LOW STOCK"; }
+
+        return `
+          <tr>
+            <td><strong>${item.itemId}</strong></td>
+            <td>
+              <strong>${item.itemName}</strong>
+              ${item.supplier ? `<div style="font-size:0.75rem; color:var(--text-muted);">Supplier: ${item.supplier}</div>` : ""}
+            </td>
+            <td>${item.category || "Housekeeping"}</td>
+            <td><strong>₹${cost.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong></td>
+            <td><strong>${qty} ${unit}</strong></td>
+            <td>${min} ${unit}</td>
+            <td><span class="badge ${badgeClass}">${badgeText}</span></td>
+            <td style="text-align:right;">
+              <div class="stock-action-cluster">
+                <div class="stock-btn-grid">
+                  <button type="button" class="btn-stock-use" onclick="adjustStock('${item.itemId}', -1, '${safeName}')">-1 Use</button>
+                  <button type="button" class="btn-stock-restock" onclick="adjustStock('${item.itemId}', 10, '${safeName}')">+10 Restock</button>
+                  <button type="button" class="btn-stock-custom" onclick="openEditModal('${item.itemId}')">Custom +/-</button>
+                  <button type="button" class="btn-stock-reorder" onclick="reorderSupply('${item.itemId}', '${safeName}', '${(item.supplier || 'Vendor').replace(/'/g, "\\'")}')">Reorder</button>
+                </div>
+                <div class="icon-action-col">
+                  <button type="button" class="btn-icon-mini" title="Edit Item" onclick="openEditModal('${item.itemId}')">&#9998;</button>
+                  <button type="button" class="btn-icon-mini del" title="Delete Item" onclick="deleteSupply('${item.itemId}', '${safeName}')">&#128465;</button>
+                </div>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function loadInventory() {
+      const tbody = document.getElementById("inventoryBody");
+      try {
+        const res = await fetch(PHASE2_APIS.inventory);
+        const items = await res.json();
+        allSupplies = Array.isArray(items) ? items : [];
+        updateInventoryKPIs();
+        renderInventoryTable();
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--danger);">Error loading supplies: ${err.message}</td></tr>`;
+      }
+    }
+
+    document.getElementById("addInventoryForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("addInvBtn");
+      const banner = document.getElementById("invBanner");
+      btn.disabled = true;
+      btn.textContent = "Adding...";
+
+      const payload = {
+        itemName: document.getElementById("itemName").value.trim(),
+        category: document.getElementById("itemCategory").value,
+        quantity: Number(document.getElementById("itemQty").value),
+        minThreshold: Number(document.getElementById("itemThreshold").value),
+        unit: document.getElementById("itemUnit").value.trim() || "pcs",
+        unitCost: Number(document.getElementById("itemCost").value || 0),
+        supplier: document.getElementById("itemSupplier").value.trim()
+      };
+
+      try {
+        const res = await fetch(PHASE2_APIS.inventory, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to add item");
+
+        logSupplyAudit(`Added new item: ${payload.itemName} (${data.itemId})`);
+        banner.className = "status-msg badge-success";
+        banner.style.display = "block";
+        banner.textContent = `Item '${payload.itemName}' (${data.itemId}) added to stock ledger!`;
+
+        e.target.reset();
+        document.getElementById("itemThreshold").value = "15";
+        document.getElementById("itemUnit").value = "pcs";
+        await loadInventory();
+        setTimeout(() => { banner.style.display = "none"; }, 4000);
+      } catch (err) {
+        banner.className = "status-msg badge-danger";
+        banner.style.display = "block";
+        banner.textContent = `Error: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "+ Add Stock Item";
+      }
+    });
+
+    async function adjustStock(itemId, changeQty, itemName) {
+      const target = allSupplies.find(i => i.itemId === itemId);
+      if (target && Number(target.quantity || 0) + changeQty < 0) return;
+      try {
+        await fetch(PHASE2_APIS.inventory, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ itemId, changeQty })
+        });
+        logSupplyAudit(`${changeQty > 0 ? "+" + changeQty : changeQty} ${itemName} (${itemId})`);
+        await loadInventory();
+      } catch (err) {
+        alert("Stock update failed: " + err.message);
+      }
+    }
+
+    function reorderSupply(itemId, itemName, supplier) {
+      const banner = document.getElementById("invBanner");
+      logSupplyAudit(`Reorder request sent for ${itemName} (${itemId}) to ${supplier}`);
+      banner.className = "status-msg badge-success";
+      banner.style.display = "block";
+      banner.textContent = `Purchase reorder logged for ${itemName} (${itemId}) with ${supplier}.`;
+      setTimeout(() => { banner.style.display = "none"; }, 4000);
+    }
+
+    function openEditModal(itemId) {
+      const item = allSupplies.find(i => i.itemId === itemId);
+      if (!item) return;
+      document.getElementById("editModalTitle").textContent = `Adjust / Edit ${item.itemId}`;
+      document.getElementById("editItemId").value = item.itemId;
+      document.getElementById("editItemName").value = item.itemName || "";
+      document.getElementById("editItemCat").value = item.category || "Housekeeping";
+      document.getElementById("editItemQty").value = Number(item.quantity || 0);
+      document.getElementById("editItemMin").value = Number(item.minThreshold || 15);
+      document.getElementById("editItemCost").value = Number(item.unitCost || 0);
+      document.getElementById("editItemUnit").value = item.unit || "pcs";
+      document.getElementById("editItemSupplier").value = item.supplier || "";
+      document.getElementById("editSupplyModal").style.display = "flex";
+    }
+
+    function closeEditModal() { document.getElementById("editSupplyModal").style.display = "none"; }
+
+    document.getElementById("editSupplyForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        itemId: document.getElementById("editItemId").value,
+        itemName: document.getElementById("editItemName").value.trim(),
+        category: document.getElementById("editItemCat").value,
+        quantity: Number(document.getElementById("editItemQty").value || 0),
+        minThreshold: Number(document.getElementById("editItemMin").value || 15),
+        unitCost: Number(document.getElementById("editItemCost").value || 0),
+        unit: document.getElementById("editItemUnit").value.trim() || "pcs",
+        supplier: document.getElementById("editItemSupplier").value.trim()
+      };
+      await fetch(PHASE2_APIS.inventory, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      logSupplyAudit(`Edited ${payload.itemName} (${payload.itemId}) — Stock set to ${payload.quantity} ${payload.unit}`);
+      closeEditModal();
+      await loadInventory();
+    });
+
+    async function deleteSupply(itemId, itemName) {
+      if (!confirm(`Delete "${itemName}" (${itemId}) from the stock ledger?`)) return;
+      await fetch(`${PHASE2_APIS.inventory}?itemId=${encodeURIComponent(itemId)}`, { method: "DELETE" });
+      logSupplyAudit(`Deleted ${itemName} (${itemId})`);
+      await loadInventory();
+    }
+
+    function exportSuppliesCSV() {
+      const headers = ["Item ID", "Item Name", "Department", "Unit Cost (INR)", "In Stock", "Unit", "Alert Level", "Supplier"];
+      const rows = allSupplies.map(i => [
+        i.itemId, `"${(i.itemName || "").replace(/"/g, '""')}"`, `"${i.category || ""}"`,
+        Number(i.unitCost || 0).toFixed(2), Number(i.quantity || 0), i.unit || "pcs",
+        Number(i.minThreshold || 10), `"${(i.supplier || "").replace(/"/g, '""')}"`
+      ].join(","));
+      const blob = new Blob([[headers.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `grand-horizon-supplies-inr-${new Date().toISOString().split("T")[0]}.csv`;
+      link.click();
+    }
+
+    function openAuditModal() {
+      const logs = JSON.parse(localStorage.getItem("supply_audit_logs") || "[]");
+      document.getElementById("auditLogBody").innerHTML = logs.length
+        ? logs.map(l => `<div class="cart-row"><div><strong>${l.action}</strong><div style="font-size:0.74rem; color:var(--text-muted);">Staff: ${l.staff}</div></div><span style="font-size:0.75rem; color:var(--text-muted);">${l.time}</span></div>`).join("")
+        : `<p style="color:var(--text-muted); text-align:center; padding:20px;">No stock adjustments logged in this session yet.</p>`;
+      document.getElementById("auditModal").style.display = "flex";
+    }
+
+    function closeAuditModal() { document.getElementById("auditModal").style.display = "none"; }
+
+    document.addEventListener("DOMContentLoaded", loadInventory);
+  </script>
+</body>
+</html>

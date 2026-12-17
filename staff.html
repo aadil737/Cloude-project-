@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Staff & Shifts — Grand Horizon Resort</title>
+  <link rel="preload" as="image" href="background_hotel.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23091a32'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34' fill='%23d4af37'%3E%E2%9D%96%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-brand">Grand Horizon Resort</div>
+    <div class="nav-links">
+      <a href="dashboard.html">dashboard</a>
+      <a href="register.html">Guest Check-In</a>
+      <a href="rooms.html">Rooms</a>
+      <a href="guests.html">Guests & Bills</a>
+      <a href="pos.html">Dining & Room Service</a>
+      <a href="housekeeping.html">Housekeeping</a>
+      <a href="staff.html" class="active">Staff & Shifts</a>
+      <a href="inventory.html">Supplies</a>
+      <a href="login.html" onclick="logoutSession()">Sign Out</a>
+    </div>
+  </nav>
+
+  <div class="registration-container">
+    <header class="form-header">
+      <div class="brand">
+        <h2>Staff Roster & Shift Attendance</h2>
+        <p>Add Team Members, Login PINs, Monthly Pay & Live Shift Clock-In</p>
+      </div>
+      <div class="session-meta">
+        <label>Staff ID:</label>
+        <input type="text" id="dispStaffId" readonly>
+      </div>
+    </header>
+
+    <div id="staffBanner" class="status-msg"></div>
+
+    <fieldset class="form-section">
+      <legend>Add New Staff Member</legend>
+      <form id="createEmployeeForm">
+        <div class="grid-layout">
+          <div class="form-group span-2">
+            <label for="empId">Staff ID *</label>
+            <input type="text" id="empId" placeholder="e.g. EMP-101" required>
+          </div>
+          <div class="form-group span-2">
+            <label for="empName">Full Name *</label>
+            <input type="text" id="empName" placeholder="e.g. Sujeet Pethkar" required>
+          </div>
+          <div class="form-group span-2">
+            <label for="empRole">Department & Role *</label>
+            <select id="empRole" required>
+              <option value="Admin">Resort Manager (Admin)</option>
+              <option value="FrontDesk">Front Desk Receptionist</option>
+              <option value="Housekeeping">Housekeeping Staff</option>
+              <option value="POS">Dining & Room Service</option>
+              <option value="Maintenance">Facility Repair</option>
+            </select>
+          </div>
+          <div class="form-group span-2">
+            <label for="empShift">Assigned Shift *</label>
+            <select id="empShift" required>
+              <option value="Morning (07:00 - 15:30)">Morning (7:00 AM - 3:30 PM)</option>
+              <option value="Evening (15:00 - 23:30)">Evening (3:00 PM - 11:30 PM)</option>
+              <option value="Night Audit (23:00 - 07:30)">Night (11:00 PM - 7:30 AM)</option>
+            </select>
+          </div>
+          <div class="form-group span-2">
+            <label for="empSalary">Monthly Salary (₹)</label>
+            <input type="number" id="empSalary" value="35000">
+          </div>
+          <div class="form-group span-2">
+            <label for="empPin">4-Digit Login PIN *</label>
+            <input type="password" id="empPin" maxlength="4" value="1234" required>
+          </div>
+        </div>
+        <div class="form-actions" style="margin-top:16px;">
+          <button type="submit" id="saveEmpBtn" class="btn btn-primary">+ Add Staff Account</button>
+        </div>
+      </form>
+    </fieldset>
+
+    <fieldset class="form-section">
+      <legend>Staff Directory & Live Shift Status</legend>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Staff ID</th>
+            <th>Full Name</th>
+            <th>Department</th>
+            <th>Shift</th>
+            <th>Monthly Salary</th>
+            <th>Shift Status</th>
+            <th style="text-align:right;">Clock In / Out</th>
+          </tr>
+        </thead>
+        <tbody id="staffRosterBody">
+          <tr><td colspan="7" style="text-align:center; color:var(--text-muted); padding:20px;">Loading staff roster...</td></tr>
+        </tbody>
+      </table>
+    </fieldset>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    async function loadStaffRoster() {
+      const tbody = document.getElementById("staffRosterBody");
+      try {
+        const res = await fetch(PHASE2_APIS.employees);
+        const list = await res.json();
+
+        if (!Array.isArray(list) || list.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--text-muted); padding:20px;">No custom staff added yet. Use the form above to add your first team member!</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = list.map(emp => {
+          const onDuty = emp.currentDuty === "ON_DUTY";
+          return `
+            <tr>
+              <td><strong>${emp.employeeId}</strong></td>
+              <td>${emp.fullName}</td>
+              <td><span class="badge" style="background:#e0f2fe; color:#0369a1;">${emp.role}</span></td>
+              <td>${emp.shift}</td>
+              <td>₹${Number(emp.baseSalary || 0).toLocaleString("en-IN")}</td>
+              <td><span class="badge ${onDuty ? 'badge-success' : 'badge-secondary'}">${onDuty ? 'ON SHIFT' : 'OFF SHIFT'}</span></td>
+              <td style="text-align:right;">
+                <div class="action-btn-group" style="justify-content:flex-end;">
+                  <button class="btn-xs btn-xs-primary" onclick="clockDuty('${emp.employeeId}', 'PUNCH_IN')">Clock In</button>
+                  <button class="btn-xs btn-xs-danger" onclick="clockDuty('${emp.employeeId}', 'PUNCH_OUT')">Clock Out</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("");
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--danger);">Error loading staff: ${err.message}</td></tr>`;
+      }
+    }
+
+    document.getElementById("createEmployeeForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("saveEmpBtn");
+      const banner = document.getElementById("staffBanner");
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+
+      const payload = {
+        action: "CREATE",
+        employeeId: document.getElementById("empId").value.trim().toUpperCase(),
+        fullName: document.getElementById("empName").value.trim(),
+        role: document.getElementById("empRole").value,
+        shift: document.getElementById("empShift").value,
+        baseSalary: document.getElementById("empSalary").value,
+        pin: document.getElementById("empPin").value.trim()
+      };
+
+      try {
+        const res = await fetch(PHASE2_APIS.employees, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to save staff");
+
+        banner.className = "status-msg badge-success";
+        banner.style.display = "block";
+        banner.textContent = `Staff member ${data.employeeId} (${payload.fullName}) added! They can now sign in via login.html.`;
+
+        e.target.reset();
+        document.getElementById("empSalary").value = "35000";
+        document.getElementById("empPin").value = "1234";
+        loadStaffRoster();
+        setTimeout(() => { banner.style.display = "none"; }, 4500);
+      } catch (err) {
+        banner.className = "status-msg badge-danger";
+        banner.style.display = "block";
+        banner.textContent = `Error: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "+ Add Staff Account";
+      }
+    });
+
+    async function clockDuty(employeeId, action) {
+      try {
+        await fetch(PHASE2_APIS.employees, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ employeeId, action })
+        });
+        loadStaffRoster();
+      } catch (err) {
+        alert("Attendance update failed: " + err.message);
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", loadStaffRoster);
+  </script>
+</body>
+</html>
